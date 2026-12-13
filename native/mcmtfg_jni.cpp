@@ -251,8 +251,8 @@ Java_io_github_mcmtfg_npu_FgMtkNpuBridge_nativeCreateAhbVkBuffer(
 
     jlong res[4] = {
         static_cast<jlong>(reinterpret_cast<uintptr_t>(ahb)),
-        static_cast<jlong>(vkBuf),
-        static_cast<jlong>(vkMem),
+        static_cast<jlong>(reinterpret_cast<uintptr_t>(vkBuf)),
+        static_cast<jlong>(reinterpret_cast<uintptr_t>(vkMem)),
         static_cast<jlong>(ahbProps.allocationSize)
     };
     env->SetLongArrayRegion(outHandles, 0, 4, res);
@@ -274,8 +274,8 @@ Java_io_github_mcmtfg_npu_FgMtkNpuBridge_nativeDestroyAhbVkBuffer(
         auto getProc = reinterpret_cast<PFN_vkGetDeviceProcAddr>(static_cast<uintptr_t>(getDeviceProcAddrPtr));
         auto pDestroyBuf = reinterpret_cast<PFN_vkDestroyBuffer>(getProc(dev, "vkDestroyBuffer"));
         auto pFreeMem    = reinterpret_cast<PFN_vkFreeMemory>(getProc(dev, "vkFreeMemory"));
-        if (pDestroyBuf && vkBufHandle) pDestroyBuf(dev, static_cast<VkBuffer>(vkBufHandle), nullptr);
-        if (pFreeMem && vkMemHandle)    pFreeMem(dev, static_cast<VkDeviceMemory>(vkMemHandle), nullptr);
+        if (pDestroyBuf && vkBufHandle) pDestroyBuf(dev, reinterpret_cast<VkBuffer>(static_cast<uintptr_t>(vkBufHandle)), nullptr);
+        if (pFreeMem && vkMemHandle)    pFreeMem(dev, reinterpret_cast<VkDeviceMemory>(static_cast<uintptr_t>(vkMemHandle)), nullptr);
     }
     if (ahbPtr && gAhb.ensure()) {
         gAhb.rel(reinterpret_cast<AHardwareBuffer*>(static_cast<uintptr_t>(ahbPtr)));
