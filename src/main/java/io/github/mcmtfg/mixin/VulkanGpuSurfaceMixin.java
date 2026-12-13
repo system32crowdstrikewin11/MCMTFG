@@ -80,6 +80,7 @@ public abstract class VulkanGpuSurfaceMixin {
             if (rawTex instanceof VulkanGpuTexture vkTex) {
                 long imgView = (view instanceof VulkanGpuTextureView vkView) ? vkView.vkImageView() : 0L;
                 McmtfgFramePipeline.get().onPreSwapchainBlit(
+                    (VulkanGpuSurface) (Object) this,
                     this.device,
                     vkEnc,
                     vkTex.vkImage(),
