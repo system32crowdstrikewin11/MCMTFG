@@ -1,6 +1,7 @@
 package io.github.mcmtfg.mixin;
 
 import io.github.mcmtfg.ui.McmtfgConfigScreen;
+import io.github.mcmtfg.ui.McmtfgScreens;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
@@ -38,7 +39,7 @@ public abstract class VideoSettingsScreenMixin extends Screen {
             Component.literal("MC-MTFG..."),
             btn -> {
                 if (this.minecraft != null) {
-                    this.minecraft.setScreen(new McmtfgConfigScreen((Screen) (Object) this));
+                    McmtfgScreens.open(this.minecraft, new McmtfgConfigScreen((Screen) (Object) this));
                 }
             }
         ).bounds(this.mcmtfg$btnX(), this.mcmtfg$btnY(), 92, 20).build();

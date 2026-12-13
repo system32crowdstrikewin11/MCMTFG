@@ -140,7 +140,7 @@ public final class McmtfgConfigScreen extends Screen {
     public void onClose() {
         McmtfgConfig.save();
         if (this.minecraft != null) {
-            this.minecraft.setScreen(this.parent);
+            McmtfgScreens.open(this.minecraft, this.parent);
         }
     }
 }

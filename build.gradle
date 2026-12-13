@@ -107,7 +107,6 @@ tasks.register('inspectMc264M2') {
     }
 }
 
-
 tasks.register('inspectMc264M2C') {
     dependsOn tasks.named('compileJava')
     doLast {
@@ -117,7 +116,9 @@ tasks.register('inspectMc264M2C') {
             'com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture',
             'com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView',
             'com.mojang.renderpearl.backend.vulkan.VulkanPhysicalDevice',
-            'com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets'
+            'com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets',
+            'com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface',
+            'net.minecraft.client.gui.screens.options.OptionsSubScreen'
         ]
         targets.each { cls ->
             println "=== JAVAP: ${cls} ==="
@@ -127,5 +128,22 @@ tasks.register('inspectMc264M2C') {
             def err = proc.err.text.trim()
             if (out) println out else println "(missing: ${err})"
         }
+
+        println "=== MINECRAFT SCREEN METHODS ==="
+        def mcProc = ['javap', '-p', '-cp', cp, 'net.minecraft.client.Minecraft'].execute()
+        mcProc.waitFor()
+        mcProc.in.text.eachLine { line ->
+            if (line.contains('Screen')) println line
+        }
+
+        println "=== BYTECODE: OptionsSubScreen ==="
+        def optBc = ['javap', '-c', '-p', '-cp', cp, 'net.minecraft.client.gui.screens.options.OptionsSubScreen'].execute()
+        optBc.waitFor()
+        println optBc.in.text.trim()
+
+        println "=== BYTECODE: VulkanCommandEncoder ==="
+        def vkBc = ['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder'].execute()
+        vkBc.waitFor()
+        println vkBc.in.text.trim()
     }
 }
