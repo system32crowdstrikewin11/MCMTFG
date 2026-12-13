@@ -8,7 +8,9 @@
     "VkGpuSurfaceMixin",
     "VideoSettingsScreenMixin",
     "LevelRendererMixin",
-    "VulkanDeviceMixin"
+    "VulkanDeviceMixin",
+    "VulkanCommandEncoderMixin",
+    "VulkanGpuSurfaceMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -1,6 +1,7 @@
 package io.github.mcmtfg.ui;
 
 import io.github.mcmtfg.config.McmtfgConfig;
+import io.github.mcmtfg.gpu.McmtfgFramePipeline;
 import io.github.mcmtfg.gpu.VulkanProfileCaps;
 import io.github.mcmtfg.motion.MotionStateTracker;
 import net.minecraft.client.gui.components.Button;
@@ -29,7 +30,7 @@ public final class McmtfgConfigScreen extends Screen {
         String backend = VulkanProfileCaps.isVulkanActive()
             ? "VK: " + VulkanProfileCaps.getDeviceName() + " | AHB: " + (VulkanProfileCaps.canZeroCopyAhb() ? "YES" : "NO")
             : "Backend: OpenGL Fallback";
-        String banner = "MC-MTFG  |  " + backend + "  |  Moving Mobs: " + MotionStateTracker.get().getActiveMovingCount();
+        String banner = backend + " | " + McmtfgFramePipeline.get().getShortStatus();
         Button statusBtn = Button.builder(Component.literal(banner), b -> {})
             .bounds(leftX, y, fullW, 20)
             .build();

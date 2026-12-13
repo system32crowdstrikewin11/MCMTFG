@@ -68,4 +68,14 @@ public final class VulkanProfileCaps {
     public static int getSubgroupSize()            { return subgroupSize; }
     public static String getDeviceName()           { return deviceName; }
     public static String getDriverName()           { return driverName; }
+
+    public static boolean isPanVk() {
+        String n = getDeviceName();
+        return isVulkanActive() && n != null && n.toLowerCase(java.util.Locale.ROOT).contains("panvk");
+    }
+
+    public static boolean isProprietaryMali() {
+        String n = getDeviceName();
+        return isVulkanActive() && n != null && n.toLowerCase(java.util.Locale.ROOT).contains("mali") && !isPanVk();
+    }
 }

@@ -119,13 +119,10 @@ tasks.register('inspectMc264M2C') {
             return [out.toString().trim(), err.toString().trim()]
         }
         def targets = [
-            'com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder',
-            'com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture',
-            'com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView',
-            'com.mojang.renderpearl.backend.vulkan.VulkanPhysicalDevice',
-            'com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets',
-            'com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface',
-            'net.minecraft.client.gui.screens.options.OptionsSubScreen'
+            'com.mojang.renderpearl.backend.vulkan.VulkanDevice',
+            'com.mojang.renderpearl.backend.vulkan.VulkanQueue',
+            'com.mojang.renderpearl.backend.vulkan.VulkanQueue$Submission',
+            'net.minecraft.client.renderer.GameRenderer'
         ]
         targets.each { cls ->
             println "=== JAVAP: ${cls} ==="
@@ -133,18 +130,14 @@ tasks.register('inspectMc264M2C') {
             if (res[0]) println res[0] else println "(missing: ${res[1]})"
         }
 
-        println "=== MINECRAFT SCREEN METHODS ==="
-        def mcRes = runJavap(['javap', '-p', '-cp', cp, 'net.minecraft.client.Minecraft'])
-        mcRes[0].eachLine { line ->
-            if (line.contains('Screen')) println line
+        println "=== GUI RENDER METHODS ==="
+        def guiRes = runJavap(['javap', '-p', '-cp', cp, 'net.minecraft.client.gui.Gui'])
+        guiRes[0].eachLine { line ->
+            if (line.contains('render') || line.contains('Overlay') || line.contains('GuiGraphics')) println line
         }
 
-        println "=== BYTECODE: OptionsSubScreen ==="
-        def optRes = runJavap(['javap', '-c', '-p', '-cp', cp, 'net.minecraft.client.gui.screens.options.OptionsSubScreen'])
-        println optRes[0]
-
-        println "=== BYTECODE: VulkanCommandEncoder ==="
-        def vkRes = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder'])
-        println vkRes[0]
+        println "=== BYTECODE: VulkanGpuSurface ==="
+        def surfRes = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface'])
+        println surfRes[0]
     }
 }
