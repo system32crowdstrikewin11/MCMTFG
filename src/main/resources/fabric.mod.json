@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "mcmtfg",
+  "version": "${version}",
+  "name": "MC-MTFG (Engine-MV + MDLA 5.0 Frame Gen)",
+  "description": "Mali Vulkan enabler + engine depth-reprojection & MediaTek MDLA 5.0 NPU hybrid frame generation (Vulkan & OpenGL).",
+  "authors": ["system32crowdstrikewin11"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "io.github.mcmtfg.McmtfgMod"
+    ]
+  },
+  "mixins": [
+    "mcmtfg.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25"
+  },
+  "conflicts": {
+    "vulkanfixes": "*"
+  }
+}

@@ -1,0 +1,61 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = "${project.mod_version}+mc${project.minecraft_version}"
+group = project.maven_group
+
+base {
+    archivesName = "mcmtfg"
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": inputs.properties.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+// Prints exact 26.4 Vulkan/OpenGL/GameRenderer signatures for Milestone 2 hooks
+tasks.register("inspectMc264") {
+    dependsOn tasks.named("compileJava")
+    doLast {
+        def cp = configurations.compileClasspath.asPath
+        def targets = [
+            "com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface",
+            "com.mojang.renderpearl.backend.vulkan.VulkanGpuDevice",
+            "com.mojang.renderpearl.backend.vulkan.VulkanBackend",
+            "com.mojang.blaze3d.opengl.GlDevice",
+            "net.minecraft.client.renderer.GameRenderer",
+            "net.minecraft.client.renderer.LevelRenderer"
+        ]
+        targets.each { cls ->
+            println "=== JAVAP: ${cls} ==="
+            def p = ["javap", "-p", "-cp", cp, cls].execute()
+            def out = new StringBuilder()
+            def err = new StringBuilder()
+            p.consumeProcessOutput(out, err)
+            p.waitFor()
+            if (p.exitValue() == 0) {
+                println out.toString()
+            } else {
+                println "(not found at exact name: ${err.toString().trim()})"
+            }
+        }
+    }
+}

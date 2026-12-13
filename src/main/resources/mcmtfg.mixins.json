@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "package": "io.github.mcmtfg.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "VulkanFeatureSetsMixin",
+    "VulkanDebugMixin",
+    "VkGpuSurfaceMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}
