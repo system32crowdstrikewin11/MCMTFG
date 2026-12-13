@@ -5,7 +5,10 @@
   "client": [
     "VulkanFeatureSetsMixin",
     "VulkanDebugMixin",
-    "VkGpuSurfaceMixin"
+    "VkGpuSurfaceMixin",
+    "VideoSettingsScreenMixin",
+    "LevelRendererMixin",
+    "VulkanDeviceMixin"
   ],
   "injectors": {
     "defaultRequire": 1

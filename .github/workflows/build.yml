@@ -56,7 +56,7 @@ jobs:
           ./gradlew build --stacktrace
 
       - name: Inspect 26.4 RenderPearl & GameRenderer signatures
-        run: ./gradlew inspectMc264M2 --console=plain
+        run: ./gradlew inspectMc264M2C --console=plain
 
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v7

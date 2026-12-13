@@ -106,3 +106,26 @@ tasks.register('inspectMc264M2') {
         }
     }
 }
+
+
+tasks.register('inspectMc264M2C') {
+    dependsOn tasks.named('compileJava')
+    doLast {
+        def cp = configurations.compileClasspath.files.collect { it.absolutePath }.join(File.pathSeparator)
+        def targets = [
+            'com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder',
+            'com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture',
+            'com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView',
+            'com.mojang.renderpearl.backend.vulkan.VulkanPhysicalDevice',
+            'com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets'
+        ]
+        targets.each { cls ->
+            println "=== JAVAP: ${cls} ==="
+            def proc = ['javap', '-p', '-cp', cp, cls].execute()
+            proc.waitFor()
+            def out = proc.in.text.trim()
+            def err = proc.err.text.trim()
+            if (out) println out else println "(missing: ${err})"
+        }
+    }
+}
