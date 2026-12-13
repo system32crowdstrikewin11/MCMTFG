@@ -20,7 +20,7 @@ jobs:
           java-version: '25'
           distribution: 'temurin'
 
-      - name: Build arm64-v8a JNI bridge (.so)
+      - name: Build arm64-v8a JNI bridge & MDLA 5.0 helper
         run: |
           set -euo pipefail
           NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
@@ -34,8 +34,18 @@ jobs:
           done
           [ -n "$CXX" ] || { echo "No arm64 NDK clang++ found"; exit 1; }
           mkdir -p src/main/resources/natives/arm64-v8a
-          "$CXX" -shared -fPIC -O3 -std=c++17 -static-libstdc++ -fvisibility=hidden             -Wl,-z,max-page-size=16384 -Wl,--exclude-libs,ALL             -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux"             native/mcmtfg_jni.cpp             -o src/main/resources/natives/arm64-v8a/libmcmtfg_jni.so -llog
+          "$CXX" -shared -fPIC -O3 -std=c++17 -static-libstdc++ -fvisibility=hidden \
+            -Wl,-z,max-page-size=16384 -Wl,--exclude-libs,ALL \
+            -Inative -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+            native/mcmtfg_jni.cpp \
+            -o src/main/resources/natives/arm64-v8a/libmcmtfg_jni.so -ldl -llog
+          "$CXX" -fPIE -pie -O3 -std=c++17 -static-libstdc++ \
+            -Wl,-z,max-page-size=16384 -Wl,--exclude-libs,ALL \
+            -Inative native/mcmtfg_npud.cpp \
+            -o src/main/resources/natives/arm64-v8a/mcmtfg_npud -ldl -llog
+          ls -lh src/main/resources/natives/arm64-v8a/
           readelf -d src/main/resources/natives/arm64-v8a/libmcmtfg_jni.so | grep NEEDED
+          readelf -d src/main/resources/natives/arm64-v8a/mcmtfg_npud | grep NEEDED
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
