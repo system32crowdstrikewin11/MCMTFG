@@ -111,6 +111,13 @@ tasks.register('inspectMc264M2C') {
     dependsOn tasks.named('compileJava')
     doLast {
         def cp = configurations.compileClasspath.files.collect { it.absolutePath }.join(File.pathSeparator)
+        def runJavap = { List<String> cmd ->
+            def proc = cmd.execute()
+            def out = new StringBuilder()
+            def err = new StringBuilder()
+            proc.waitForProcessOutput(out, err)
+            return [out.toString().trim(), err.toString().trim()]
+        }
         def targets = [
             'com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder',
             'com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture',
@@ -122,28 +129,22 @@ tasks.register('inspectMc264M2C') {
         ]
         targets.each { cls ->
             println "=== JAVAP: ${cls} ==="
-            def proc = ['javap', '-p', '-cp', cp, cls].execute()
-            proc.waitFor()
-            def out = proc.in.text.trim()
-            def err = proc.err.text.trim()
-            if (out) println out else println "(missing: ${err})"
+            def res = runJavap(['javap', '-p', '-cp', cp, cls])
+            if (res[0]) println res[0] else println "(missing: ${res[1]})"
         }
 
         println "=== MINECRAFT SCREEN METHODS ==="
-        def mcProc = ['javap', '-p', '-cp', cp, 'net.minecraft.client.Minecraft'].execute()
-        mcProc.waitFor()
-        mcProc.in.text.eachLine { line ->
+        def mcRes = runJavap(['javap', '-p', '-cp', cp, 'net.minecraft.client.Minecraft'])
+        mcRes[0].eachLine { line ->
             if (line.contains('Screen')) println line
         }
 
         println "=== BYTECODE: OptionsSubScreen ==="
-        def optBc = ['javap', '-c', '-p', '-cp', cp, 'net.minecraft.client.gui.screens.options.OptionsSubScreen'].execute()
-        optBc.waitFor()
-        println optBc.in.text.trim()
+        def optRes = runJavap(['javap', '-c', '-p', '-cp', cp, 'net.minecraft.client.gui.screens.options.OptionsSubScreen'])
+        println optRes[0]
 
         println "=== BYTECODE: VulkanCommandEncoder ==="
-        def vkBc = ['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder'].execute()
-        vkBc.waitFor()
-        println vkBc.in.text.trim()
+        def vkRes = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder'])
+        println vkRes[0]
     }
 }
