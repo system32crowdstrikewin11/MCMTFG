@@ -45,6 +45,13 @@ jobs:
             -Inative native/mcmtfg_npud.cpp \
             -o src/main/resources/natives/arm64-v8a/mcmtfg_npud -ldl -llog
           ls -lh src/main/resources/natives/arm64-v8a/
+          GLSLC="$NDK/shader-tools/linux-x86_64/glslc"
+          [ -x "$GLSLC" ] || GLSLC="$(find "$NDK" -name glslc -type f | head -n 1)"
+          [ -x "$GLSLC" ] || { echo "NDK glslc not found"; exit 1; }
+          mkdir -p src/main/resources/assets/mcmtfg/shaders
+          "$GLSLC" --target-env=vulkan1.1 -O shaders/fg_pack_low.comp -o src/main/resources/assets/mcmtfg/shaders/fg_pack_low.comp.spv
+          "$GLSLC" --target-env=vulkan1.1 -O shaders/fg_warp_blend.comp -o src/main/resources/assets/mcmtfg/shaders/fg_warp_blend.comp.spv
+          ls -lh src/main/resources/assets/mcmtfg/shaders/
           readelf -d src/main/resources/natives/arm64-v8a/libmcmtfg_jni.so | grep NEEDED
           readelf -d src/main/resources/natives/arm64-v8a/mcmtfg_npud | grep NEEDED
 

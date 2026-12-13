@@ -5,10 +5,13 @@ import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import io.github.mcmtfg.McmtfgMod;
 import io.github.mcmtfg.config.McmtfgConfig;
 import io.github.mcmtfg.motion.MotionStateTracker;
+import io.github.mcmtfg.npu.FgMtkNpuBridge;
+
+import java.io.InputStream;
 
 /**
- * Milestone 2C frame pipeline anchor.
- * Intercepts the finished scene VkImage right before VulkanGpuSurface.blitFromTexture().
+ * Milestone 3A frame pipeline anchor.
+ * Verifies Zero-Copy AHB<->Vulkan<->MDLA slot binding + SPIR-V compute assets on the live device.
  */
 public final class McmtfgFramePipeline {
     private static final McmtfgFramePipeline INSTANCE = new McmtfgFramePipeline();
@@ -25,6 +28,11 @@ public final class McmtfgFramePipeline {
     private volatile float measuredFps = 0.0f;
     private volatile long totalBlits = 0L;
     private volatile int maliTimeoutRecoveries = 0;
+
+    private volatile boolean zeroCopyProbed = false;
+    private volatile boolean zeroCopyReady = false;
+    private long[] slot0Low = null;  // [ahbPtr, vkBuf, vkMem, allocSize]
+    private long[] slot0Flow = null; // [ahbPtr, vkBuf, vkMem, allocSize]
 
     private McmtfgFramePipeline() {}
 
@@ -60,6 +68,11 @@ public final class McmtfgFramePipeline {
             );
         }
 
+        if (!zeroCopyProbed && device != null && VulkanProfileCaps.canZeroCopyAhb() && FgMtkNpuBridge.isNpuReady()) {
+            zeroCopyProbed = true;
+            initZeroCopyBridge(device);
+        }
+
         long now = System.nanoTime();
         if (fpsWindowStartNs == 0L) {
             fpsWindowStartNs = now;
@@ -73,23 +86,66 @@ public final class McmtfgFramePipeline {
         }
     }
 
-    public void recordMaliTimeoutRecovery() {
-        maliTimeoutRecoveries++;
+    private void initZeroCopyBridge(VulkanDevice device) {
+        try {
+            int packSpvBytes = readResourceLength("/assets/mcmtfg/shaders/fg_pack_low.comp.spv");
+            int warpSpvBytes = readResourceLength("/assets/mcmtfg/shaders/fg_warp_blend.comp.spv");
+            int lowBytes = FgMtkNpuBridge.getLowAllocBytes();
+            int flowBytes = FgMtkNpuBridge.getFlowAllocBytes();
+
+            long[] lo = FgMtkNpuBridge.createAhbVulkanBuffer(device.vkDevice(), lowBytes);
+            long[] fl = FgMtkNpuBridge.createAhbVulkanBuffer(device.vkDevice(), flowBytes);
+            if (lo == null || fl == null) {
+                if (lo != null) FgMtkNpuBridge.destroyAhbVulkanBuffer(device.vkDevice(), lo);
+                if (fl != null) FgMtkNpuBridge.destroyAhbVulkanBuffer(device.vkDevice(), fl);
+                McmtfgMod.LOGGER.warn("MC-MTFG: Zero-Copy AHB Vulkan buffer import failed (packSpv={}B warpSpv={}B)", packSpvBytes, warpSpvBytes);
+                return;
+            }
+
+            int regRc = FgMtkNpuBridge.registerSlot(0, lo[0], fl[0]);
+            if (regRc != 0) {
+                FgMtkNpuBridge.destroyAhbVulkanBuffer(device.vkDevice(), lo);
+                FgMtkNpuBridge.destroyAhbVulkanBuffer(device.vkDevice(), fl);
+                McmtfgMod.LOGGER.warn("MC-MTFG: Zero-Copy AHB slot 0 MDLA register failed rc={}", regRc);
+                return;
+            }
+
+            slot0Low = lo;
+            slot0Flow = fl;
+            zeroCopyReady = true;
+            McmtfgMod.LOGGER.info(
+                "MC-MTFG: Zero-Copy AHB<->Vulkan<->MDLA slot 0 READY | lowVkBuf=0x{} ({}B) | flowVkBuf=0x{} ({}B) | spv=({}B, {}B)",
+                Long.toHexString(lo[1]), lo[3], Long.toHexString(fl[1]), fl[3], packSpvBytes, warpSpvBytes
+            );
+        } catch (Throwable t) {
+            McmtfgMod.LOGGER.error("MC-MTFG: Exception during Zero-Copy AHB init", t);
+        }
     }
 
-    public long getLastVkImage()          { return lastVkImage; }
-    public int getSrcWidth()              { return srcWidth; }
-    public int getSrcHeight()             { return srcHeight; }
-    public float getMeasuredFps()         { return measuredFps; }
-    public long getTotalBlits()           { return totalBlits; }
-    public int getMaliTimeoutRecoveries() { return maliTimeoutRecoveries; }
+    private static int readResourceLength(String path) {
+        try (InputStream in = McmtfgFramePipeline.class.getResourceAsStream(path)) {
+            return (in != null) ? in.readAllBytes().length : -1;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    public void recordMaliTimeoutRecovery() { maliTimeoutRecoveries++; }
+    public boolean isZeroCopyReady()        { return zeroCopyReady; }
+    public long getLastVkImage()            { return lastVkImage; }
+    public int getSrcWidth()                { return srcWidth; }
+    public int getSrcHeight()               { return srcHeight; }
+    public float getMeasuredFps()           { return measuredFps; }
+    public long getTotalBlits()             { return totalBlits; }
+    public int getMaliTimeoutRecoveries()   { return maliTimeoutRecoveries; }
 
     public String getShortStatus() {
         String res = (srcWidth > 0 && srcHeight > 0) ? (srcWidth + "x" + srcHeight) : "init";
+        String npu = zeroCopyReady ? "NPU:ZC" : (FgMtkNpuBridge.isNpuReady() ? "NPU:ON" : "GPU");
         return String.format(
             java.util.Locale.ROOT,
-            "%.0f FPS | %s | Mobs: %d",
-            measuredFps, res, MotionStateTracker.get().getActiveMovingCount()
+            "%.0f FPS | %s | %s | Mobs: %d",
+            measuredFps, res, npu, MotionStateTracker.get().getActiveMovingCount()
         );
     }
 }

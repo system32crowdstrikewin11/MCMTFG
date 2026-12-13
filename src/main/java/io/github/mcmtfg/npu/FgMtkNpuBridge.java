@@ -1,6 +1,7 @@
 package io.github.mcmtfg.npu;
 
 import io.github.mcmtfg.McmtfgMod;
+import org.lwjgl.vulkan.VkDevice;
 
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -168,7 +169,32 @@ public final class FgMtkNpuBridge {
         return (npuReady && connFd >= 0) ? nativeRunSlot(connFd, slot) : -1.0f;
     }
 
+    public static long[] createAhbVulkanBuffer(VkDevice vkDevice, int sizeBytes) {
+        if (!jniLoaded || vkDevice == null || sizeBytes <= 0) return null;
+        long[] out = new long[4];
+        int rc = nativeCreateAhbVkBuffer(
+            vkDevice.address(),
+            vkDevice.getCapabilities().vkGetDeviceProcAddr,
+            sizeBytes,
+            out
+        );
+        if (rc != 0) {
+            McmtfgMod.LOGGER.warn("MC-MTFG: createAhbVulkanBuffer({}) failed rc={}", sizeBytes, rc);
+            return null;
+        }
+        return out;
+    }
+
+    public static void destroyAhbVulkanBuffer(VkDevice vkDevice, long[] handles) {
+        if (!jniLoaded || handles == null || handles.length < 3) return;
+        long devAddr = (vkDevice != null) ? vkDevice.address() : 0L;
+        long getProc = (vkDevice != null) ? vkDevice.getCapabilities().vkGetDeviceProcAddr : 0L;
+        nativeDestroyAhbVkBuffer(devAddr, getProc, handles[0], handles[1], handles[2]);
+    }
+
     private static native int nativeListenSocket(String sockName);
+    private static native int nativeCreateAhbVkBuffer(long vkDevicePtr, long getDeviceProcAddrPtr, int sizeBytes, long[] outHandles);
+    private static native void nativeDestroyAhbVkBuffer(long vkDevicePtr, long getDeviceProcAddrPtr, long ahbPtr, long vkBuf, long vkMem);
     private static native int nativeAcceptStep(int listenFd, int timeoutMs, int[] outDims);
     private static native int nativeRegisterSlot(int connFd, int slot, long lowAhbPtr, long flowAhbPtr);
     private static native float nativeRunSlot(int connFd, int slot);

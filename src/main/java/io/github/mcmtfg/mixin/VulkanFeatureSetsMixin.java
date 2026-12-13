@@ -43,16 +43,20 @@ public class VulkanFeatureSetsMixin {
     }
 
     @Inject(method = "optionalFeatureSets", at = @At("RETURN"), cancellable = true)
-    private static void mcmtfg$filterMaliOptionalFeatureSets(CallbackInfoReturnable<Set<FeatureSet>> cir) {
-        if (!new File("/dev/mali0").exists()) {
+    private static void mcmtfg$customizeOptionalFeatureSets(CallbackInfoReturnable<Set<FeatureSet>> cir) {
+        Set<FeatureSet> orig = cir.getReturnValue();
+        if (orig == null) {
             return;
         }
-        Set<FeatureSet> orig = cir.getReturnValue();
-        if (orig != null && orig.contains(CALIBRATED_TIMESTAMP_FEATURESET)) {
-            Set<FeatureSet> filtered = new HashSet<>(orig);
-            filtered.remove(CALIBRATED_TIMESTAMP_FEATURESET);
-            cir.setReturnValue(filtered);
+        Set<FeatureSet> updated = new HashSet<>(orig);
+        if (new File("/dev/mali0").exists() && updated.remove(CALIBRATED_TIMESTAMP_FEATURESET)) {
             McmtfgMod.LOGGER.info("MC-MTFG: Disabled optional Calibrated Timestamps on Mali for CSF stability");
         }
+        updated.add(new FeatureSet(
+            "MC-MTFG Zero-Copy AHB",
+            Set.of("VK_ANDROID_external_memory_android_hardware_buffer", "VK_EXT_queue_family_foreign"),
+            Set.of()
+        ));
+        cir.setReturnValue(updated);
     }
 }

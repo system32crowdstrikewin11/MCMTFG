@@ -12,7 +12,7 @@ public final class McmtfgMod implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        LOGGER.info("MC-MTFG [m2c-r12] initializing (Mali Vulkan unlock + Engine-MV/NPU FG)...");
+        LOGGER.info("MC-MTFG [m3a-r1] initializing (Mali Vulkan unlock + Engine-MV/NPU FG)...");
         McmtfgConfig.load();
         FgMtkNpuBridge.init();
     }

@@ -1,0 +1,38 @@
+#version 450
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D uPrevColor;
+layout(set = 0, binding = 1) uniform sampler2D uCurrColor;
+layout(std430, set = 0, binding = 2) writeonly buffer LowAhbOut {
+    uvec4 pixels[]; // 8x FP16 NHWC: [I0.r,I0.g], [I0.b,I1.r], [I1.g,I1.b], [t, 0.0]
+};
+
+layout(push_constant) uniform PackParams {
+    uint lowW;
+    uint lowH;
+    float timestep;
+    uint flipY;
+} pc;
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+    if (x >= pc.lowW || y >= pc.lowH) return;
+
+    float u = (float(x) + 0.5) / float(pc.lowW);
+    float v = (float(y) + 0.5) / float(pc.lowH);
+    if (pc.flipY != 0u) {
+        v = 1.0 - v;
+    }
+
+    vec3 c0 = clamp(texture(uPrevColor, vec2(u, v)).rgb, 0.0, 1.0);
+    vec3 c1 = clamp(texture(uCurrColor, vec2(u, v)).rgb, 0.0, 1.0);
+
+    uint idx = y * pc.lowW + x;
+    pixels[idx] = uvec4(
+        packHalf2x16(vec2(c0.r, c0.g)),
+        packHalf2x16(vec2(c0.b, c1.r)),
+        packHalf2x16(vec2(c1.g, c1.b)),
+        packHalf2x16(vec2(pc.timestep, 0.0))
+    );
+}

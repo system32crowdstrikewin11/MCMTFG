@@ -4,3 +4,4 @@ run/
 .idea/
 *.iml
 src/main/resources/natives/
+src/main/resources/assets/mcmtfg/shaders/

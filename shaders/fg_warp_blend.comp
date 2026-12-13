@@ -1,0 +1,99 @@
+#version 450
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D uPrevColor;
+layout(set = 0, binding = 1) uniform sampler2D uCurrColor;
+layout(std430, set = 0, binding = 2) readonly buffer FlowAhbIn {
+    uvec4 flowPixels[]; // 8x FP16 NHWC: [mv0.x,mv0.y], [mv1.x,mv1.y], [mask, ...], [...]
+};
+layout(set = 0, binding = 3, rgba8) writeonly uniform image2D uOutColor;
+
+layout(push_constant) uniform WarpParams {
+    uint outW;
+    uint outH;
+    uint flowW;
+    uint flowH;
+    float flowScale;
+    float sharpness;
+    uint flags; // bit0: cameraCut, bit1: splitDebug, bit2: flipY, bit3: maskIsProb
+    uint reserved;
+} pc;
+
+void loadFlow(ivec2 p, out vec2 mv0, out vec2 mv1, out float maskVal) {
+    p = clamp(p, ivec2(0), ivec2(int(pc.flowW) - 1, int(pc.flowH) - 1));
+    uvec4 raw = flowPixels[uint(p.y) * pc.flowW + uint(p.x)];
+    mv0 = unpackHalf2x16(raw.x);
+    mv1 = unpackHalf2x16(raw.y);
+    maskVal = unpackHalf2x16(raw.z).x;
+}
+
+void sampleFlowBilinear(vec2 uv, out vec2 mv0, out vec2 mv1, out float maskVal) {
+    vec2 fc = uv * vec2(float(pc.flowW), float(pc.flowH)) - 0.5;
+    ivec2 p00 = ivec2(floor(fc));
+    vec2 f = clamp(fc - vec2(p00), 0.0, 1.0);
+
+    vec2 a0, a1, b0, b1, c0, c1, d0, d1;
+    float ma, mb, mc, md;
+    loadFlow(p00 + ivec2(0, 0), a0, a1, ma);
+    loadFlow(p00 + ivec2(1, 0), b0, b1, mb);
+    loadFlow(p00 + ivec2(0, 1), c0, c1, mc);
+    loadFlow(p00 + ivec2(1, 1), d0, d1, md);
+
+    mv0 = mix(mix(a0, b0, f.x), mix(c0, d0, f.x), f.y);
+    mv1 = mix(mix(a1, b1, f.x), mix(c1, d1, f.x), f.y);
+    maskVal = mix(mix(ma, mb, f.x), mix(mc, md, f.x), f.y);
+}
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+    if (x >= pc.outW || y >= pc.outH) return;
+
+    vec2 uv = (vec2(float(x), float(y)) + 0.5) / vec2(float(pc.outW), float(pc.outH));
+    bool cameraCut  = (pc.flags & 1u) != 0u;
+    bool splitDebug = (pc.flags & 2u) != 0u;
+    bool flipY      = (pc.flags & 4u) != 0u;
+    bool maskIsProb = (pc.flags & 8u) != 0u;
+
+    if (splitDebug) {
+        uint halfX = pc.outW / 2u;
+        if (x == halfX || x + 1u == halfX) {
+            imageStore(uOutColor, ivec2(x, y), vec4(0.1, 0.95, 0.25, 1.0));
+            return;
+        }
+        if (x < halfX) {
+            vec3 nativeCol = texture(uCurrColor, uv).rgb;
+            imageStore(uOutColor, ivec2(x, y), vec4(nativeCol, 1.0));
+            return;
+        }
+    }
+
+    if (cameraCut) {
+        vec3 currCol = texture(uCurrColor, uv).rgb;
+        imageStore(uOutColor, ivec2(x, y), vec4(currCol, 1.0));
+        return;
+    }
+
+    vec2 flowUv = flipY ? vec2(uv.x, 1.0 - uv.y) : uv;
+    vec2 mv0, mv1;
+    float rawMask;
+    sampleFlowBilinear(flowUv, mv0, mv1, rawMask);
+
+    vec2 invFlowDim = vec2(pc.flowScale / float(pc.flowW), pc.flowScale / float(pc.flowH));
+    vec2 off0 = mv0 * invFlowDim;
+    vec2 off1 = mv1 * invFlowDim;
+    if (flipY) {
+        off0.y = -off0.y;
+        off1.y = -off1.y;
+    }
+
+    vec3 w0 = texture(uPrevColor, clamp(uv + off0, 0.0, 1.0)).rgb;
+    vec3 w1 = texture(uCurrColor, clamp(uv + off1, 0.0, 1.0)).rgb;
+
+    float m = maskIsProb
+        ? clamp(rawMask, 0.0, 1.0)
+        : (1.0 / (1.0 + exp(-clamp(rawMask, -12.0, 12.0))));
+
+    vec3 blended = mix(w1, w0, m);
+    imageStore(uOutColor, ivec2(x, y), vec4(clamp(blended, 0.0, 1.0), 1.0));
+}

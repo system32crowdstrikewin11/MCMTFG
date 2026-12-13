@@ -119,15 +119,13 @@ tasks.register('inspectMc264M2C') {
                 proc.waitForProcessOutput(out, err)
                 return out.toString().trim()
             }
-            println '=== BYTECODE: VulkanGpuSurface (acquire/blit/present) ==='
-            def lines = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface']).readLines()
-            ['acquireNextTexture', 'blitFromTexture', 'present'].each { m ->
-                int sIdx = lines.findIndexOf { it.contains(" ${m}(") }
-                if (sIdx >= 0) {
-                    int eIdx = lines.findIndexOf(sIdx + 1) { it.startsWith('  public ') || it.startsWith('  private ') || it.startsWith('  static ') || it.startsWith('}') }
-                    println lines.subList(sIdx, eIdx > sIdx ? eIdx : Math.min(lines.size(), sIdx + 180)).join('\n')
-                    println '---'
-                }
+            [
+                'com.mojang.renderpearl.backend.vulkan.VulkanDevice',
+                'com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture',
+                'com.mojang.renderpearl.backend.vulkan.VulkanQueue'
+            ].each { cls ->
+                println "=== SIGNATURES: ${cls} ==="
+                println runJavap(['javap', '-p', '-cp', cp, cls])
             }
         } catch (Throwable t) {
             println "inspectMc264M2C skipped: ${t}"
