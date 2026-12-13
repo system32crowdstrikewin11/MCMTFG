@@ -3,12 +3,10 @@ package io.github.mcmtfg.mixin;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import io.github.mcmtfg.McmtfgMod;
-import io.github.mcmtfg.gpu.McmtfgFramePipeline;
 import io.github.mcmtfg.gpu.VulkanProfileCaps;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkSemaphoreSignalInfo;
 import org.lwjgl.vulkan.VkSemaphoreWaitInfo;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -30,7 +28,7 @@ public abstract class VulkanCommandEncoderMixin {
     @Unique private boolean mcmtfg$loggedMaliWaitHook = false;
 
     @Inject(method = "awaitSubmitCompletion", at = @At("HEAD"), cancellable = true)
-    private void mcmtfg$maliSafeTimelineWait(
+    private void mcmtfg$maliNonDestructiveWait(
         long targetIndex,
         long timeoutNs,
         CallbackInfoReturnable<Boolean> cir
@@ -44,7 +42,7 @@ public abstract class VulkanCommandEncoderMixin {
         if (!mcmtfg$loggedMaliWaitHook) {
             mcmtfg$loggedMaliWaitHook = true;
             McmtfgMod.LOGGER.info(
-                "MC-MTFG: Active Mali r44p1 race-free timeline wait (target={}, current={})",
+                "MC-MTFG: Active Mali r44p1 non-destructive timeline wait (target={}, current={})",
                 targetIndex, this.currentSubmitIndex
             );
         }
@@ -57,57 +55,68 @@ public abstract class VulkanCommandEncoderMixin {
                 cir.setReturnValue(true);
                 return;
             }
+            if (cRes != VK10.VK_SUCCESS) {
+                McmtfgMod.LOGGER.error(
+                    "MC-MTFG: vkGetSemaphoreCounterValue failed (cRes={}) | target={} | current={}",
+                    cRes, targetIndex, this.currentSubmitIndex
+                );
+                cir.setReturnValue(false);
+                return;
+            }
 
-            // Short bounded wait first; only recover if Mali drops/stalls a past submit
-            long boundedNs = Math.min(timeoutNs, 400_000_000L);
+            long startNs = System.nanoTime();
+            long maxBudgetNs = Math.min(timeoutNs, 8_000_000_000L);
+            long deadlineNs = startNs + maxBudgetNs;
             VkSemaphoreWaitInfo waitInfo = VkSemaphoreWaitInfo.calloc(stack)
                 .sType$Default()
                 .pSemaphores(stack.longs(this.submitSemaphore))
                 .pValues(stack.longs(targetIndex))
                 .semaphoreCount(1);
 
-            int wRes = VK12.vkWaitSemaphores(this.device.vkDevice(), waitInfo, boundedNs);
-            if (wRes == VK10.VK_SUCCESS) {
-                this.completedSubmitIndex = Math.max(this.completedSubmitIndex, targetIndex);
-                cir.setReturnValue(true);
-                return;
-            }
-            if (wRes == VK10.VK_ERROR_DEVICE_LOST) {
-                McmtfgMod.LOGGER.error(
-                    "MC-MTFG: vkWaitSemaphores reported VK_ERROR_DEVICE_LOST | target={} | current={}",
-                    targetIndex, this.currentSubmitIndex
-                );
-                cir.setReturnValue(false);
-                return;
-            }
-
-            int afterRes = VK12.vkGetSemaphoreCounterValue(this.device.vkDevice(), this.submitSemaphore, counterBuf);
-            long actual = (afterRes == VK10.VK_SUCCESS) ? counterBuf.get(0) : -1L;
-            if (afterRes == VK10.VK_SUCCESS && actual >= targetIndex) {
-                this.completedSubmitIndex = Math.max(this.completedSubmitIndex, actual);
-                cir.setReturnValue(true);
-                return;
-            }
-
-            if (afterRes == VK10.VK_SUCCESS && targetIndex < this.currentSubmitIndex) {
-                VkSemaphoreSignalInfo signalInfo = VkSemaphoreSignalInfo.calloc(stack)
-                    .sType$Default()
-                    .semaphore(this.submitSemaphore)
-                    .value(targetIndex);
-                int sigRes = VK12.vkSignalSemaphore(this.device.vkDevice(), signalInfo);
-                McmtfgMod.LOGGER.warn(
-                    "MC-MTFG: Recovered stalled Mali timeline ({} < {}) via vkSignalSemaphore (sigRes={})",
-                    actual, targetIndex, sigRes
-                );
-                if (sigRes == VK10.VK_SUCCESS) {
+            int sliceNum = 0;
+            while (true) {
+                long remaining = deadlineNs - System.nanoTime();
+                if (remaining <= 0L) {
+                    break;
+                }
+                long sliceNs = Math.min(remaining, 1_000_000_000L);
+                int wRes = VK12.vkWaitSemaphores(this.device.vkDevice(), waitInfo, sliceNs);
+                if (wRes == VK10.VK_SUCCESS) {
+                    long waitedMs = (System.nanoTime() - startNs) / 1_000_000L;
+                    if (waitedMs >= 400L) {
+                        McmtfgMod.LOGGER.info(
+                            "MC-MTFG: Slow Mali frame completed cleanly in {}ms (target={}, current={})",
+                            waitedMs, targetIndex, this.currentSubmitIndex
+                        );
+                    }
                     this.completedSubmitIndex = Math.max(this.completedSubmitIndex, targetIndex);
-                    McmtfgFramePipeline.get().recordMaliTimeoutRecovery();
                     cir.setReturnValue(true);
                     return;
                 }
+                if (wRes != VK10.VK_TIMEOUT) {
+                    McmtfgMod.LOGGER.error(
+                        "MC-MTFG: Mali vkWaitSemaphores failed (wRes={}) | target={} | current={} | completed={}",
+                        wRes, targetIndex, this.currentSubmitIndex, this.completedSubmitIndex
+                    );
+                    cir.setReturnValue(false);
+                    return;
+                }
+                sliceNum++;
+                int midRes = VK12.vkGetSemaphoreCounterValue(this.device.vkDevice(), this.submitSemaphore, counterBuf);
+                long midVal = (midRes == VK10.VK_SUCCESS) ? counterBuf.get(0) : -1L;
+                McmtfgMod.LOGGER.warn(
+                    "MC-MTFG: Mali frame wait {}s | counter={} (res={}) | target={} | current={}",
+                    sliceNum, midVal, midRes, targetIndex, this.currentSubmitIndex
+                );
             }
 
-            cir.setReturnValue(this.completedSubmitIndex >= targetIndex);
+            int postRes = VK12.vkGetSemaphoreCounterValue(this.device.vkDevice(), this.submitSemaphore, counterBuf);
+            long postVal = (postRes == VK10.VK_SUCCESS) ? counterBuf.get(0) : -1L;
+            McmtfgMod.LOGGER.error(
+                "MC-MTFG: Mali timeline timed out after {}ms | counter={} (res={}) | target={} | current={}",
+                maxBudgetNs / 1_000_000L, postVal, postRes, targetIndex, this.currentSubmitIndex
+            );
+            cir.setReturnValue(postRes == VK10.VK_SUCCESS && postVal >= targetIndex);
         } catch (Throwable t) {
             McmtfgMod.LOGGER.error("MC-MTFG: Exception in Mali timeline wait", t);
             cir.setReturnValue(false);

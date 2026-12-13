@@ -119,31 +119,16 @@ tasks.register('inspectMc264M2C') {
                 proc.waitForProcessOutput(out, err)
                 return out.toString().trim()
             }
-            println '=== RENDERPEARL VULKAN CLASSES ==='
-            def vkClasses = []
-            configurations.compileClasspath.files.findAll { it.name.endsWith('.jar') }.each { f ->
-                def zf = new java.util.zip.ZipFile(f)
-                try {
-                    zf.entries().each { e ->
-                        if (e.name.startsWith('com/mojang/renderpearl/backend/vulkan/') && e.name.endsWith('.class')) {
-                            vkClasses << e.name.replace('/', '.').replace('.class', '')
-                        }
-                    }
-                } finally {
-                    zf.close()
-                }
+            println '=== BYTECODE: VulkanRenderPipeline (divisor region) ==='
+            def lines = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanRenderPipeline']).readLines()
+            int idx = lines.findIndexOf { it.contains('VkVertexInputBindingDivisorDescriptionEXT') }
+            if (idx >= 0) {
+                int from = Math.max(0, idx - 25)
+                int to = Math.min(lines.size(), idx + 120)
+                println lines.subList(from, to).join('\n')
+            } else {
+                println 'Divisor pattern not found in VulkanRenderPipeline'
             }
-            vkClasses.sort().each { cls ->
-                def dis = runJavap(['javap', '-c', '-p', '-cp', cp, cls])
-                if (dis.contains('Divisor') || dis.contains('multiDrawIndirect') || dis.contains('WriteTimestamp') || dis.contains('CalibratedTimestamp')) {
-                    println "MATCH: ${cls}"
-                    dis.readLines().findAll {
-                        it.contains('Divisor') || it.contains('divisor') || it.contains('multiDrawIndirect') || it.contains('Timestamp') || it.contains('vkCmdDraw')
-                    }.each { println "  ${it.trim()}" }
-                }
-            }
-            println '=== BYTECODE: VulkanQueue ==='
-            println runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanQueue'])
         } catch (Throwable t) {
             println "inspectMc264M2C skipped: ${t}"
         }
