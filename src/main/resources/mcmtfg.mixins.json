@@ -10,7 +10,8 @@
     "LevelRendererMixin",
     "VulkanDeviceMixin",
     "VulkanCommandEncoderMixin",
-    "VulkanGpuSurfaceMixin"
+    "VulkanGpuSurfaceMixin",
+    "VulkanQueueSubmissionMixin"
   ],
   "injectors": {
     "defaultRequire": 1
