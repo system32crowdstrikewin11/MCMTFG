@@ -11,7 +11,10 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.io.File;
+import java.util.HashSet;
 import java.util.Set;
 
 import static com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets.*;
@@ -37,5 +40,19 @@ public class VulkanFeatureSetsMixin {
             )
         );
         McmtfgMod.LOGGER.info("MC-MTFG: Applied Mali-safe Vulkan FeatureSet (kept multiDrawIndirect, dropped vertex_attribute_divisor)");
+    }
+
+    @Inject(method = "optionalFeatureSets", at = @At("RETURN"), cancellable = true)
+    private static void mcmtfg$filterMaliOptionalFeatureSets(CallbackInfoReturnable<Set<FeatureSet>> cir) {
+        if (!new File("/dev/mali0").exists()) {
+            return;
+        }
+        Set<FeatureSet> orig = cir.getReturnValue();
+        if (orig != null && orig.contains(CALIBRATED_TIMESTAMP_FEATURESET)) {
+            Set<FeatureSet> filtered = new HashSet<>(orig);
+            filtered.remove(CALIBRATED_TIMESTAMP_FEATURESET);
+            cir.setReturnValue(filtered);
+            McmtfgMod.LOGGER.info("MC-MTFG: Disabled optional Calibrated Timestamps on Mali for CSF stability");
+        }
     }
 }

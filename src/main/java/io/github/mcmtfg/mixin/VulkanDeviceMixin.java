@@ -49,6 +49,8 @@ public abstract class VulkanDeviceMixin {
 
             boolean hasAhb = false;
             boolean hasForeignQ = false;
+            boolean hasExtDivisor = false;
+            boolean hasKhrDivisor = false;
             IntBuffer extCount = stack.mallocInt(1);
             if (VK10.vkEnumerateDeviceExtensionProperties(phys, (String) null, extCount, null) == VK10.VK_SUCCESS
                 && extCount.get(0) > 0) {
@@ -58,6 +60,8 @@ public abstract class VulkanDeviceMixin {
                         String name = exts.get(i).extensionNameString();
                         if ("VK_ANDROID_external_memory_android_hardware_buffer".equals(name)) hasAhb = true;
                         else if ("VK_EXT_queue_family_foreign".equals(name)) hasForeignQ = true;
+                        else if ("VK_EXT_vertex_attribute_divisor".equals(name)) hasExtDivisor = true;
+                        else if ("VK_KHR_vertex_attribute_divisor".equals(name)) hasKhrDivisor = true;
                     }
                 }
             }
@@ -96,9 +100,10 @@ public abstract class VulkanDeviceMixin {
                 VK11.vkGetPhysicalDeviceFeatures2(phys, feats2);
                 VkPhysicalDeviceFeatures f10 = feats2.features();
                 McmtfgMod.LOGGER.info(
-                    "MC-MTFG: GPU VK10 Feats | mdi={} | logicOp={} | indepBlend={} | dualSrc={} | depthClamp={} | nonSolid={} | fragStore={} | cubeArr={}",
+                    "MC-MTFG: GPU VK10 Feats | mdi={} | logicOp={} | indepBlend={} | dualSrc={} | depthClamp={} | nonSolid={} | fragStore={} | cubeArr={} | extDivisor={} | khrDivisor={}",
                     f10.multiDrawIndirect(), f10.logicOp(), f10.independentBlend(), f10.dualSrcBlend(),
-                    f10.depthClamp(), f10.fillModeNonSolid(), f10.fragmentStoresAndAtomics(), f10.imageCubeArray()
+                    f10.depthClamp(), f10.fillModeNonSolid(), f10.fragmentStoresAndAtomics(), f10.imageCubeArray(),
+                    hasExtDivisor, hasKhrDivisor
                 );
                 if (f12 != null) fp16 = f12.shaderFloat16();
                 if (f13 != null) {
