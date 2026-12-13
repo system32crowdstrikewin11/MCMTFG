@@ -76,7 +76,9 @@ public final class McmtfgFramePipeline {
 
     private long fpsWindowStartNs = 0L;
     private int fpsWindowFrames = 0;
+    private int fpsWindowGenFrames = 0;
     private volatile float measuredFps = 0.0f;
+    private volatile float outputFps = 0.0f;
     private volatile long totalBlits = 0L;
     private volatile long generatedFrames = 0L;
     private volatile float lastNpuMs = 0.0f;
@@ -443,6 +445,7 @@ public final class McmtfgFramePipeline {
 
             if (interpOk) {
                 generatedFrames++;
+                fpsWindowGenFrames++;
                 if (!loggedLiveFgActive) {
                     loggedLiveFgActive = true;
                     McmtfgMod.LOGGER.info(
@@ -1325,8 +1328,11 @@ public final class McmtfgFramePipeline {
         fpsWindowFrames++;
         long elapsed = now - fpsWindowStartNs;
         if (elapsed >= 500_000_000L) {
-            measuredFps = (fpsWindowFrames * 1_000_000_000.0f) / (float) elapsed;
+            float sec = (float) elapsed / 1_000_000_000.0f;
+            measuredFps = fpsWindowFrames / sec;
+            outputFps = (fpsWindowFrames + fpsWindowGenFrames) / sec;
             fpsWindowFrames = 0;
+            fpsWindowGenFrames = 0;
             fpsWindowStartNs = now;
         }
     }
@@ -1350,6 +1356,7 @@ public final class McmtfgFramePipeline {
     public int getSrcWidth()                { return srcWidth; }
     public int getSrcHeight()               { return srcHeight; }
     public float getMeasuredFps()           { return measuredFps; }
+    public float getOutputFps()             { return outputFps > 0.0f ? outputFps : measuredFps; }
     public long getTotalBlits()             { return totalBlits; }
     public long getGeneratedFrames()        { return generatedFrames; }
     public float getLastNpuMs()             { return lastNpuMs; }

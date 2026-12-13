@@ -11,7 +11,8 @@
     "VulkanDeviceMixin",
     "VulkanCommandEncoderMixin",
     "VulkanGpuSurfaceMixin",
-    "VulkanQueueSubmissionMixin"
+    "VulkanQueueSubmissionMixin",
+    "HudOverlayMixin"
   ],
   "injectors": {
     "defaultRequire": 1
