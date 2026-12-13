@@ -71,11 +71,11 @@ public final class VulkanProfileCaps {
 
     public static boolean isPanVk() {
         String n = getDeviceName();
-        return isVulkanActive() && n != null && n.toLowerCase(java.util.Locale.ROOT).contains("panvk");
+        return n != null && n.toLowerCase(java.util.Locale.ROOT).contains("panvk");
     }
 
     public static boolean isProprietaryMali() {
         String n = getDeviceName();
-        return isVulkanActive() && n != null && n.toLowerCase(java.util.Locale.ROOT).contains("mali") && !isPanVk();
+        return n != null && n.toLowerCase(java.util.Locale.ROOT).contains("mali") && !isPanVk();
     }
 }

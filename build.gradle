@@ -118,26 +118,14 @@ tasks.register('inspectMc264M2C') {
             proc.waitForProcessOutput(out, err)
             return [out.toString().trim(), err.toString().trim()]
         }
-        def targets = [
-            'com.mojang.renderpearl.backend.vulkan.VulkanDevice',
-            'com.mojang.renderpearl.backend.vulkan.VulkanQueue',
-            'com.mojang.renderpearl.backend.vulkan.VulkanQueue$Submission',
-            'net.minecraft.client.renderer.GameRenderer'
-        ]
-        targets.each { cls ->
-            println "=== JAVAP: ${cls} ==="
-            def res = runJavap(['javap', '-p', '-cp', cp, cls])
-            if (res[0]) println res[0] else println "(missing: ${res[1]})"
-        }
+        println "=== JAVAP: net.minecraft.client.gui.Hud ==="
+        println runJavap(['javap', '-p', '-cp', cp, 'net.minecraft.client.gui.Hud'])[0]
 
-        println "=== GUI RENDER METHODS ==="
-        def guiRes = runJavap(['javap', '-p', '-cp', cp, 'net.minecraft.client.gui.Gui'])
-        guiRes[0].eachLine { line ->
-            if (line.contains('render') || line.contains('Overlay') || line.contains('GuiGraphics')) println line
-        }
+        println "=== BYTECODE: VulkanQueue$Submission ==="
+        println runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanQueue$Submission'])[0]
 
-        println "=== BYTECODE: VulkanGpuSurface ==="
-        def surfRes = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface'])
-        println surfRes[0]
+        println "=== BYTECODE: VulkanDevice (first 260 lines) ==="
+        def devLines = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanDevice'])[0].readLines()
+        println devLines.take(260).join('\n')
     }
 }

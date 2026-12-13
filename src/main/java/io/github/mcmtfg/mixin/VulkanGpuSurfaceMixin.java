@@ -1,6 +1,7 @@
 package io.github.mcmtfg.mixin;
 
 import com.mojang.renderpearl.api.device.GpuSurface;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
@@ -31,7 +32,7 @@ public abstract class VulkanGpuSurfaceMixin {
     @Shadow private int swapchainWidth;
     @Shadow private int swapchainHeight;
 
-    @Unique private boolean mcmtfg$loggedMailboxFilter = false;
+    @Unique private boolean mcmtfg$loggedPresentModes = false;
 
     @Inject(method = "supportedPresentModes", at = @At("RETURN"), cancellable = true)
     private void mcmtfg$filterMailboxOnMali(CallbackInfoReturnable<Collection<GpuSurface.PresentMode>> cir) {
@@ -39,7 +40,7 @@ public abstract class VulkanGpuSurfaceMixin {
             return;
         }
         Collection<GpuSurface.PresentMode> original = cir.getReturnValue();
-        if (original == null || original.size() <= 1) {
+        if (original == null) {
             return;
         }
         List<GpuSurface.PresentMode> filtered = new ArrayList<>(original.size());
@@ -51,11 +52,14 @@ public abstract class VulkanGpuSurfaceMixin {
                 filtered.add(mode);
             }
         }
+        if (!mcmtfg$loggedPresentModes) {
+            mcmtfg$loggedPresentModes = true;
+            McmtfgMod.LOGGER.info(
+                "MC-MTFG: Mali present modes raw={} -> filtered={}",
+                original, (removedMailbox && !filtered.isEmpty()) ? filtered : original
+            );
+        }
         if (removedMailbox && !filtered.isEmpty()) {
-            if (!mcmtfg$loggedMailboxFilter) {
-                mcmtfg$loggedMailboxFilter = true;
-                McmtfgMod.LOGGER.info("MC-MTFG: Filtered MAILBOX present mode on proprietary Mali r44p1 -> {}", filtered);
-            }
             cir.setReturnValue(filtered);
         }
     }
@@ -66,14 +70,15 @@ public abstract class VulkanGpuSurfaceMixin {
         GpuTextureView view,
         CallbackInfo ci
     ) {
-        if (encoder instanceof VulkanCommandEncoder vkEnc && view instanceof VulkanGpuTextureView vkView) {
-            VulkanGpuTexture tex = vkView.texture();
-            if (tex != null) {
+        if (encoder instanceof VulkanCommandEncoder vkEnc && view != null) {
+            GpuTexture rawTex = view.texture();
+            if (rawTex instanceof VulkanGpuTexture vkTex) {
+                long imgView = (view instanceof VulkanGpuTextureView vkView) ? vkView.vkImageView() : 0L;
                 McmtfgFramePipeline.get().onPreSwapchainBlit(
                     this.device,
                     vkEnc,
-                    tex.vkImage(),
-                    vkView.vkImageView(),
+                    vkTex.vkImage(),
+                    imgView,
                     view.getWidth(0),
                     view.getHeight(0),
                     this.swapchainWidth,
