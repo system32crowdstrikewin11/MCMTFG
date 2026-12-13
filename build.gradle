@@ -59,3 +59,50 @@ tasks.register("inspectMc264") {
         }
     }
 }
+
+
+tasks.register('inspectMc264M2') {
+    dependsOn tasks.named('compileJava')
+    doLast {
+        def cp = configurations.compileClasspath.files.collect { it.absolutePath }.join(File.pathSeparator)
+        def targets = [
+            'com.mojang.renderpearl.backend.vulkan.VulkanDevice',
+            'com.mojang.renderpearl.api.device.GpuDevice',
+            'com.mojang.renderpearl.api.textures.GpuTexture',
+            'com.mojang.renderpearl.api.textures.GpuTextureView',
+            'com.mojang.blaze3d.pipeline.RenderTarget',
+            'net.minecraft.client.Camera',
+            'net.minecraft.client.renderer.state.level.CameraRenderState',
+            'net.minecraft.client.renderer.state.level.LevelRenderState',
+            'net.minecraft.client.renderer.entity.state.EntityRenderState',
+            'net.minecraft.client.gui.screens.options.VideoSettingsScreen',
+            'net.minecraft.client.gui.screens.Screen',
+            'net.minecraft.client.OptionInstance'
+        ]
+        targets.each { cls ->
+            println "=== JAVAP: ${cls} ==="
+            def proc = ['javap', '-p', '-cp', cp, cls].execute()
+            proc.waitFor()
+            def out = proc.in.text.trim()
+            def err = proc.err.text.trim()
+            if (out) println out else println "(missing: ${err})"
+        }
+        println "=== CLASS SEARCH (RenderPearl Vulkan/OpenGL & Options) ==="
+        configurations.compileClasspath.files.findAll { it.name.endsWith('.jar') }.each { f ->
+            try {
+                def zf = new java.util.zip.ZipFile(f)
+                zf.entries().each { e ->
+                    def n = e.name
+                    if (n.endsWith('.class') && !n.contains('$')) {
+                        if (n.contains('renderpearl/backend/vulkan/') ||
+                            n.contains('renderpearl/backend/opengl/') ||
+                            n.contains('gui/screens/options/')) {
+                            println "  " + n.replace('/', '.').replace('.class', '')
+                        }
+                    }
+                }
+                zf.close()
+            } catch (Exception ignored) {}
+        }
+    }
+}

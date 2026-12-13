@@ -1,5 +1,6 @@
 package io.github.mcmtfg;
 
+import io.github.mcmtfg.config.McmtfgConfig;
 import io.github.mcmtfg.npu.FgMtkNpuBridge;
 import net.fabricmc.api.ClientModInitializer;
 import org.slf4j.Logger;
@@ -12,6 +13,7 @@ public final class McmtfgMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         LOGGER.info("MC-MTFG initializing (Mali Vulkan unlock + Engine-MV/NPU FG)...");
+        McmtfgConfig.load();
         FgMtkNpuBridge.init();
     }
 }

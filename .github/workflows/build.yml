@@ -12,10 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup JDK 25
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: '25'
           distribution: 'temurin'
@@ -56,10 +56,10 @@ jobs:
           ./gradlew build --stacktrace
 
       - name: Inspect 26.4 RenderPearl & GameRenderer signatures
-        run: ./gradlew inspectMc264 --console=plain
+        run: ./gradlew inspectMc264M2 --console=plain
 
       - name: Upload Mod JAR
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: MC-MTFG-26.4
           path: build/libs/*.jar
