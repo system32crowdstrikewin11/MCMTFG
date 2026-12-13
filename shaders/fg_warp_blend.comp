@@ -79,6 +79,8 @@ void main() {
     float rawMask;
     sampleFlowBilinear(flowUv, mv0, mv1, rawMask);
 
+    mv0 = clamp(mv0, vec2(-32.0), vec2(32.0));
+    mv1 = clamp(mv1, vec2(-32.0), vec2(32.0));
     vec2 invFlowDim = vec2(pc.flowScale / float(pc.flowW), pc.flowScale / float(pc.flowH));
     vec2 off0 = mv0 * invFlowDim;
     vec2 off1 = mv1 * invFlowDim;

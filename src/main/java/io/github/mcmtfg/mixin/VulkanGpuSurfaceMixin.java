@@ -69,7 +69,7 @@ public abstract class VulkanGpuSurfaceMixin {
         }
     }
 
-    @Inject(method = "blitFromTexture", at = @At("HEAD"))
+    @Inject(method = "blitFromTexture", at = @At("HEAD"), cancellable = true)
     private void mcmtfg$onPreBlitToSwapchain(
         CommandEncoderBackend encoder,
         GpuTextureView view,
@@ -79,7 +79,7 @@ public abstract class VulkanGpuSurfaceMixin {
             GpuTexture rawTex = view.texture();
             if (rawTex instanceof VulkanGpuTexture vkTex) {
                 long imgView = (view instanceof VulkanGpuTextureView vkView) ? vkView.vkImageView() : 0L;
-                McmtfgFramePipeline.get().onPreSwapchainBlit(
+                boolean intercepted = McmtfgFramePipeline.get().onPreSwapchainBlit(
                     (VulkanGpuSurface) (Object) this,
                     this.device,
                     vkEnc,
@@ -90,7 +90,17 @@ public abstract class VulkanGpuSurfaceMixin {
                     this.swapchainWidth,
                     this.swapchainHeight
                 );
+                if (intercepted) {
+                    ci.cancel();
+                }
             }
+        }
+    }
+
+    @Inject(method = "present", at = @At("HEAD"), cancellable = true)
+    private void mcmtfg$onPresent(CallbackInfo ci) {
+        if (McmtfgFramePipeline.get().onPresent((VulkanGpuSurface) (Object) this, this.device)) {
+            ci.cancel();
         }
     }
 

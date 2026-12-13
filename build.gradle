@@ -106,30 +106,3 @@ tasks.register('inspectMc264M2') {
         }
     }
 }
-
-tasks.register('inspectMc264M2C') {
-    dependsOn tasks.named('compileJava')
-    doLast {
-        try {
-            def cp = configurations.compileClasspath.files.collect { it.absolutePath }.join(File.pathSeparator)
-            def runJavap = { List<String> cmd ->
-                def proc = cmd.execute()
-                def out = new StringBuilder()
-                def err = new StringBuilder()
-                proc.waitForProcessOutput(out, err)
-                return out.toString().trim()
-            }
-            [
-                'com.mojang.renderpearl.backend.vulkan.VulkanDevice',
-                'com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture',
-                'com.mojang.renderpearl.backend.vulkan.VulkanQueue'
-            ].each { cls ->
-                println "=== SIGNATURES: ${cls} ==="
-                println runJavap(['javap', '-p', '-cp', cp, cls])
-            }
-        } catch (Throwable t) {
-            println "inspectMc264M2C skipped: ${t}"
-        }
-    }
-}
-tasks.named('build').configure { finalizedBy('inspectMc264M2C') }
