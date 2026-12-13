@@ -121,7 +121,7 @@ tasks.register('inspectMc264M2C') {
         println "=== JAVAP: net.minecraft.client.gui.Hud ==="
         println runJavap(['javap', '-p', '-cp', cp, 'net.minecraft.client.gui.Hud'])[0]
 
-        println "=== BYTECODE: VulkanQueue$Submission ==="
+        println '=== BYTECODE: VulkanQueue$Submission ==='
         println runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanQueue$Submission'])[0]
 
         println "=== BYTECODE: VulkanDevice (first 260 lines) ==="
