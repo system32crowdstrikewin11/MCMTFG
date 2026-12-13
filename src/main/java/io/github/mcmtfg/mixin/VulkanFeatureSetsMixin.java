@@ -28,6 +28,7 @@ public class VulkanFeatureSetsMixin {
             Set.of("VK_KHR_synchronization2", "VK_KHR_swapchain"),
             Set.of(
                 new VulkanFeature(VK10_FEATURES_STRUCT, "drawIndirectFirstInstance"),
+                new VulkanFeature(VK10_FEATURES_STRUCT, "multiDrawIndirect"),
                 new VulkanFeature(VK10_FEATURES_STRUCT, "samplerAnisotropy"),
                 new VulkanFeature(VK11_FEATURES_STRUCT, "shaderDrawParameters"),
                 new VulkanFeature(VK12_FEATURES_STRUCT, "timelineSemaphore"),
@@ -35,6 +36,6 @@ public class VulkanFeatureSetsMixin {
                 new VulkanFeature(SYNC2_FEATURES_STRUCT, "synchronization2")
             )
         );
-        McmtfgMod.LOGGER.info("MC-MTFG: Applied Mali-safe Vulkan FeatureSet (dropped vertex_attribute_divisor / multiDrawIndirect)");
+        McmtfgMod.LOGGER.info("MC-MTFG: Applied Mali-safe Vulkan FeatureSet (kept multiDrawIndirect, dropped vertex_attribute_divisor)");
     }
 }

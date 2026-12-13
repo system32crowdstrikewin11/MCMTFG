@@ -9,7 +9,6 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkSemaphoreSignalInfo;
-import org.lwjgl.vulkan.VkSemaphoreWaitInfo;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -30,16 +29,12 @@ public abstract class VulkanCommandEncoderMixin {
     @Unique private boolean mcmtfg$loggedMaliWaitHook = false;
 
     @Inject(method = "awaitSubmitCompletion", at = @At("HEAD"), cancellable = true)
-    private void mcmtfg$maliSafeTimelineWait(
+    private void mcmtfg$maliSerializedFrameDrain(
         long targetIndex,
         long timeoutNs,
         CallbackInfoReturnable<Boolean> cir
     ) {
         if (!VulkanProfileCaps.isProprietaryMali() || timeoutNs < 1_000_000_000L) {
-            return;
-        }
-        if (this.completedSubmitIndex >= targetIndex) {
-            cir.setReturnValue(true);
             return;
         }
         if (targetIndex == this.currentSubmitIndex) {
@@ -48,110 +43,57 @@ public abstract class VulkanCommandEncoderMixin {
         if (!mcmtfg$loggedMaliWaitHook) {
             mcmtfg$loggedMaliWaitHook = true;
             McmtfgMod.LOGGER.info(
-                "MC-MTFG: Active Mali r44p1 polled timeline-semaphore wait (target={}, current={})",
+                "MC-MTFG: Active Mali r44p1 serialized CSF drain (target={}, current={})",
                 targetIndex, this.currentSubmitIndex
             );
         }
 
-        long startNs = System.nanoTime();
-        long deadlineNs = startNs + timeoutNs;
-        long lastCounter = -1L;
-        long lastProgressNs = startNs;
-        boolean triedIdleRecovery = false;
-
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer counterBuf = stack.mallocLong(1);
-            VkSemaphoreWaitInfo waitInfo = VkSemaphoreWaitInfo.calloc(stack)
-                .sType$Default()
-                .pSemaphores(stack.longs(this.submitSemaphore))
-                .pValues(stack.longs(targetIndex))
-                .semaphoreCount(1);
+            int idleRes = VK10.vkDeviceWaitIdle(this.device.vkDevice());
+            if (idleRes != VK10.VK_SUCCESS) {
+                McmtfgMod.LOGGER.error(
+                    "MC-MTFG: Mali vkDeviceWaitIdle failed (res={}) | target={} | current={} | completed={}",
+                    idleRes, targetIndex, this.currentSubmitIndex, this.completedSubmitIndex
+                );
+                cir.setReturnValue(false);
+                return;
+            }
 
-            while (true) {
-                long nowNs = System.nanoTime();
-                int cRes = VK12.vkGetSemaphoreCounterValue(this.device.vkDevice(), this.submitSemaphore, counterBuf);
-                if (cRes == VK10.VK_SUCCESS) {
-                    long actual = counterBuf.get(0);
-                    if (actual >= targetIndex) {
-                        this.completedSubmitIndex = Math.max(this.completedSubmitIndex, actual);
-                        cir.setReturnValue(true);
-                        return;
-                    }
-                    if (actual != lastCounter) {
-                        lastCounter = actual;
-                        lastProgressNs = nowNs;
-                    }
+            int cRes = VK12.vkGetSemaphoreCounterValue(this.device.vkDevice(), this.submitSemaphore, counterBuf);
+            if (cRes == VK10.VK_SUCCESS) {
+                long actual = counterBuf.get(0);
+                if (actual >= targetIndex) {
+                    this.completedSubmitIndex = Math.max(this.completedSubmitIndex, actual);
+                    cir.setReturnValue(true);
+                    return;
                 }
-
-                if (!triedIdleRecovery && (nowNs - lastProgressNs) >= 400_000_000L) {
-                    triedIdleRecovery = true;
-                    int idleRes = VK10.vkDeviceWaitIdle(this.device.vkDevice());
-                    int postRes = VK12.vkGetSemaphoreCounterValue(this.device.vkDevice(), this.submitSemaphore, counterBuf);
-                    long postVal = (postRes == VK10.VK_SUCCESS) ? counterBuf.get(0) : -1L;
+                if (targetIndex < this.currentSubmitIndex) {
+                    VkSemaphoreSignalInfo signalInfo = VkSemaphoreSignalInfo.calloc(stack)
+                        .sType$Default()
+                        .semaphore(this.submitSemaphore)
+                        .value(targetIndex);
+                    int sigRes = VK12.vkSignalSemaphore(this.device.vkDevice(), signalInfo);
                     McmtfgMod.LOGGER.warn(
-                        "MC-MTFG: Mali stall >400ms | vkDeviceWaitIdle res={} | target={} | counter={} -> {} (res={}) | current={}",
-                        idleRes, targetIndex, lastCounter, postVal, postRes, this.currentSubmitIndex
+                        "MC-MTFG: Mali counter lagged after idle ({} < {}); host-signaled (sigRes={})",
+                        actual, targetIndex, sigRes
                     );
-
-                    if (idleRes != VK10.VK_SUCCESS) {
-                        McmtfgMod.LOGGER.error("MC-MTFG: Mali device fault during stall recovery (idleRes={})", idleRes);
-                        cir.setReturnValue(false);
-                        return;
-                    }
-                    if (postRes == VK10.VK_SUCCESS && postVal >= targetIndex) {
-                        this.completedSubmitIndex = Math.max(this.completedSubmitIndex, postVal);
+                    if (sigRes == VK10.VK_SUCCESS) {
+                        this.completedSubmitIndex = Math.max(this.completedSubmitIndex, targetIndex);
                         McmtfgFramePipeline.get().recordMaliTimeoutRecovery();
                         cir.setReturnValue(true);
                         return;
                     }
-                    if (postRes == VK10.VK_SUCCESS && postVal < targetIndex && targetIndex < this.currentSubmitIndex) {
-                        VkSemaphoreSignalInfo signalInfo = VkSemaphoreSignalInfo.calloc(stack)
-                            .sType$Default()
-                            .semaphore(this.submitSemaphore)
-                            .value(targetIndex);
-                        int sigRes = VK12.vkSignalSemaphore(this.device.vkDevice(), signalInfo);
-                        McmtfgMod.LOGGER.warn(
-                            "MC-MTFG: Mali dropped timeline signal after idle; host-signaled {} -> {} (sigRes={})",
-                            postVal, targetIndex, sigRes
-                        );
-                        if (sigRes == VK10.VK_SUCCESS) {
-                            this.completedSubmitIndex = Math.max(this.completedSubmitIndex, targetIndex);
-                            McmtfgFramePipeline.get().recordMaliTimeoutRecovery();
-                            cir.setReturnValue(true);
-                            return;
-                        }
-                    }
-                }
-
-                long remaining = deadlineNs - System.nanoTime();
-                if (remaining <= 0L) {
-                    break;
-                }
-
-                long sliceNs = Math.min(remaining, 50_000_000L);
-                int wRes = VK12.vkWaitSemaphores(this.device.vkDevice(), waitInfo, sliceNs);
-                if (wRes == VK10.VK_SUCCESS) {
-                    this.completedSubmitIndex = Math.max(this.completedSubmitIndex, targetIndex);
-                    cir.setReturnValue(true);
-                    return;
-                }
-                if (wRes != VK10.VK_TIMEOUT) {
-                    McmtfgMod.LOGGER.error("MC-MTFG: Mali vkWaitSemaphores error res={}", wRes);
-                    cir.setReturnValue(false);
-                    return;
                 }
             }
 
-            int finalRes = VK12.vkGetSemaphoreCounterValue(this.device.vkDevice(), this.submitSemaphore, counterBuf);
-            long finalVal = (finalRes == VK10.VK_SUCCESS) ? counterBuf.get(0) : -1L;
-            McmtfgMod.LOGGER.warn(
-                "MC-MTFG: Mali timeline wait timed out after {}ms | target={} | counter={} (res={}) | current={} | completed={}",
-                (System.nanoTime() - startNs) / 1_000_000L, targetIndex, finalVal, finalRes,
-                this.currentSubmitIndex, this.completedSubmitIndex
-            );
+            if (this.completedSubmitIndex >= targetIndex) {
+                cir.setReturnValue(true);
+                return;
+            }
             cir.setReturnValue(false);
         } catch (Throwable t) {
-            McmtfgMod.LOGGER.error("MC-MTFG: Exception in Mali timeline wait", t);
+            McmtfgMod.LOGGER.error("MC-MTFG: Exception in Mali serialized CSF drain", t);
             cir.setReturnValue(false);
         }
     }

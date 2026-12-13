@@ -110,22 +110,22 @@ tasks.register('inspectMc264M2') {
 tasks.register('inspectMc264M2C') {
     dependsOn tasks.named('compileJava')
     doLast {
-        def cp = configurations.compileClasspath.files.collect { it.absolutePath }.join(File.pathSeparator)
-        def runJavap = { List<String> cmd ->
-            def proc = cmd.execute()
-            def out = new StringBuilder()
-            def err = new StringBuilder()
-            proc.waitForProcessOutput(out, err)
-            return [out.toString().trim(), err.toString().trim()]
+        try {
+            def cp = configurations.compileClasspath.files.collect { it.absolutePath }.join(File.pathSeparator)
+            def runJavap = { List<String> cmd ->
+                def proc = cmd.execute()
+                def out = new StringBuilder()
+                def err = new StringBuilder()
+                proc.waitForProcessOutput(out, err)
+                return out.toString().trim()
+            }
+            println '=== BYTECODE: VulkanFeatureSets ==='
+            println runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets'])
+            println '=== METHODS: VulkanCommandEncoder ==='
+            println runJavap(['javap', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder'])
+        } catch (Throwable t) {
+            println "inspectMc264M2C skipped: ${t}"
         }
-        println '=== JAVAP: VulkanUtils ==='
-        println runJavap(['javap', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanUtils'])[0]
-
-        println '=== JAVAP: VulkanGpuSurface ==='
-        println runJavap(['javap', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface'])[0]
-
-        println '=== BYTECODE: VulkanGpuSurface (full) ==='
-        def surfLines = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface'])[0].readLines()
-        println surfLines.take(450).join('\n')
     }
 }
+tasks.named('build').configure { finalizedBy('inspectMc264M2C') }

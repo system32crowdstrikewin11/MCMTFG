@@ -11,6 +11,7 @@ import org.lwjgl.vulkan.VK13;
 import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkExtensionProperties;
 import org.lwjgl.vulkan.VkPhysicalDevice;
+import org.lwjgl.vulkan.VkPhysicalDeviceFeatures;
 import org.lwjgl.vulkan.VkPhysicalDeviceFeatures2;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties2;
@@ -93,6 +94,12 @@ public abstract class VulkanDeviceMixin {
                 }
 
                 VK11.vkGetPhysicalDeviceFeatures2(phys, feats2);
+                VkPhysicalDeviceFeatures f10 = feats2.features();
+                McmtfgMod.LOGGER.info(
+                    "MC-MTFG: GPU VK10 Feats | mdi={} | logicOp={} | indepBlend={} | dualSrc={} | depthClamp={} | nonSolid={} | fragStore={} | cubeArr={}",
+                    f10.multiDrawIndirect(), f10.logicOp(), f10.independentBlend(), f10.dualSrcBlend(),
+                    f10.depthClamp(), f10.fillModeNonSolid(), f10.fragmentStoresAndAtomics(), f10.imageCubeArray()
+                );
                 if (f12 != null) fp16 = f12.shaderFloat16();
                 if (f13 != null) {
                     dynRender = f13.dynamicRendering();
