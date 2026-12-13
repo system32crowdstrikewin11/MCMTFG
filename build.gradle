@@ -119,10 +119,10 @@ tasks.register('inspectMc264M2C') {
                 proc.waitForProcessOutput(out, err)
                 return out.toString().trim()
             }
-            println '=== BYTECODE: VulkanFeatureSets ==='
-            println runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets'])
-            println '=== METHODS: VulkanCommandEncoder ==='
-            println runJavap(['javap', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder'])
+            println '=== BYTECODE: VulkanQueue ==='
+            println runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanQueue'])
+            println '=== BYTECODE: VulkanCommandEncoder (first 260 lines) ==='
+            println runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder']).readLines().take(260).join('\n')
         } catch (Throwable t) {
             println "inspectMc264M2C skipped: ${t}"
         }
