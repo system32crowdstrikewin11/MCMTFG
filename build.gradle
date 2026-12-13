@@ -119,16 +119,19 @@ tasks.register('inspectMc264M2C') {
                 proc.waitForProcessOutput(out, err)
                 return out.toString().trim()
             }
-            println '=== BYTECODE: VulkanRenderPipeline (divisor region) ==='
-            def lines = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanRenderPipeline']).readLines()
-            int idx = lines.findIndexOf { it.contains('VkVertexInputBindingDivisorDescriptionEXT') }
-            if (idx >= 0) {
-                int from = Math.max(0, idx - 25)
-                int to = Math.min(lines.size(), idx + 120)
-                println lines.subList(from, to).join('\n')
-            } else {
-                println 'Divisor pattern not found in VulkanRenderPipeline'
+            println '=== BYTECODE: VulkanCommandEncoder.submit() ==='
+            def encLines = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder']).readLines()
+            int sIdx = encLines.findIndexOf { it.trim() == 'public void submit();' }
+            if (sIdx >= 0) {
+                int eIdx = encLines.findIndexOf(sIdx + 1) { it.startsWith('  public ') || it.startsWith('  private ') || it.startsWith('}') }
+                println encLines.subList(sIdx, eIdx > sIdx ? eIdx : Math.min(encLines.size(), sIdx + 180)).join('\n')
             }
+            println '=== BYTECODE: VulkanQueue$Submission ==='
+            println runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanQueue$Submission'])
+            println '=== SIGNATURES: VulkanRenderPipeline ==='
+            println runJavap(['javap', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanRenderPipeline'])
+            println '=== SIGNATURES: VulkanGpuSurface ==='
+            println runJavap(['javap', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface'])
         } catch (Throwable t) {
             println "inspectMc264M2C skipped: ${t}"
         }

@@ -28,7 +28,7 @@ public abstract class VulkanCommandEncoderMixin {
     @Unique private boolean mcmtfg$loggedMaliWaitHook = false;
 
     @Inject(method = "awaitSubmitCompletion", at = @At("HEAD"), cancellable = true)
-    private void mcmtfg$maliNonDestructiveWait(
+    private void mcmtfg$maliTightenedTimelineWait(
         long targetIndex,
         long timeoutNs,
         CallbackInfoReturnable<Boolean> cir
@@ -36,41 +36,45 @@ public abstract class VulkanCommandEncoderMixin {
         if (!VulkanProfileCaps.isProprietaryMali() || timeoutNs < 1_000_000_000L) {
             return;
         }
-        if (targetIndex == this.currentSubmitIndex) {
-            return;
+
+        // Tighten in-flight depth by 1 on Mali without waiting on unsubmitted currentSubmitIndex
+        long waitTarget = targetIndex;
+        if (targetIndex < this.currentSubmitIndex && this.currentSubmitIndex > 1L) {
+            waitTarget = Math.max(targetIndex, this.currentSubmitIndex - 1L);
         }
+
         if (!mcmtfg$loggedMaliWaitHook) {
             mcmtfg$loggedMaliWaitHook = true;
             McmtfgMod.LOGGER.info(
-                "MC-MTFG: Active Mali r44p1 non-destructive timeline wait (target={}, current={})",
-                targetIndex, this.currentSubmitIndex
+                "MC-MTFG: Active Mali r44p1 tightened timeline wait (origTarget={}, waitTarget={}, current={})",
+                targetIndex, waitTarget, this.currentSubmitIndex
             );
         }
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer counterBuf = stack.mallocLong(1);
             int cRes = VK12.vkGetSemaphoreCounterValue(this.device.vkDevice(), this.submitSemaphore, counterBuf);
-            if (cRes == VK10.VK_SUCCESS && counterBuf.get(0) >= targetIndex) {
+            if (cRes == VK10.VK_SUCCESS && counterBuf.get(0) >= waitTarget) {
                 this.completedSubmitIndex = Math.max(this.completedSubmitIndex, counterBuf.get(0));
                 cir.setReturnValue(true);
                 return;
             }
             if (cRes != VK10.VK_SUCCESS) {
                 McmtfgMod.LOGGER.error(
-                    "MC-MTFG: vkGetSemaphoreCounterValue failed (cRes={}) | target={} | current={}",
-                    cRes, targetIndex, this.currentSubmitIndex
+                    "MC-MTFG: vkGetSemaphoreCounterValue failed (cRes={}) | waitTarget={} | current={}",
+                    cRes, waitTarget, this.currentSubmitIndex
                 );
                 cir.setReturnValue(false);
                 return;
             }
 
             long startNs = System.nanoTime();
-            long maxBudgetNs = Math.min(timeoutNs, 8_000_000_000L);
+            long maxBudgetNs = Math.min(timeoutNs, 6_000_000_000L);
             long deadlineNs = startNs + maxBudgetNs;
             VkSemaphoreWaitInfo waitInfo = VkSemaphoreWaitInfo.calloc(stack)
                 .sType$Default()
                 .pSemaphores(stack.longs(this.submitSemaphore))
-                .pValues(stack.longs(targetIndex))
+                .pValues(stack.longs(waitTarget))
                 .semaphoreCount(1);
 
             int sliceNum = 0;
@@ -85,18 +89,18 @@ public abstract class VulkanCommandEncoderMixin {
                     long waitedMs = (System.nanoTime() - startNs) / 1_000_000L;
                     if (waitedMs >= 400L) {
                         McmtfgMod.LOGGER.info(
-                            "MC-MTFG: Slow Mali frame completed cleanly in {}ms (target={}, current={})",
-                            waitedMs, targetIndex, this.currentSubmitIndex
+                            "MC-MTFG: Slow Mali frame completed cleanly in {}ms (waitTarget={}, current={})",
+                            waitedMs, waitTarget, this.currentSubmitIndex
                         );
                     }
-                    this.completedSubmitIndex = Math.max(this.completedSubmitIndex, targetIndex);
+                    this.completedSubmitIndex = Math.max(this.completedSubmitIndex, waitTarget);
                     cir.setReturnValue(true);
                     return;
                 }
                 if (wRes != VK10.VK_TIMEOUT) {
                     McmtfgMod.LOGGER.error(
-                        "MC-MTFG: Mali vkWaitSemaphores failed (wRes={}) | target={} | current={} | completed={}",
-                        wRes, targetIndex, this.currentSubmitIndex, this.completedSubmitIndex
+                        "MC-MTFG: Mali vkWaitSemaphores failed (wRes={}) | waitTarget={} | current={} | completed={}",
+                        wRes, waitTarget, this.currentSubmitIndex, this.completedSubmitIndex
                     );
                     cir.setReturnValue(false);
                     return;
@@ -105,16 +109,22 @@ public abstract class VulkanCommandEncoderMixin {
                 int midRes = VK12.vkGetSemaphoreCounterValue(this.device.vkDevice(), this.submitSemaphore, counterBuf);
                 long midVal = (midRes == VK10.VK_SUCCESS) ? counterBuf.get(0) : -1L;
                 McmtfgMod.LOGGER.warn(
-                    "MC-MTFG: Mali frame wait {}s | counter={} (res={}) | target={} | current={}",
-                    sliceNum, midVal, midRes, targetIndex, this.currentSubmitIndex
+                    "MC-MTFG: Mali frame wait {}s | counter={} (res={}) | origTarget={} | waitTarget={} | current={}",
+                    sliceNum, midVal, midRes, targetIndex, waitTarget, this.currentSubmitIndex
                 );
+                if (midRes == VK10.VK_SUCCESS && midVal >= targetIndex) {
+                    // Original target already satisfied; don't block the engine if only waitTarget is still running
+                    this.completedSubmitIndex = Math.max(this.completedSubmitIndex, midVal);
+                    cir.setReturnValue(true);
+                    return;
+                }
             }
 
             int postRes = VK12.vkGetSemaphoreCounterValue(this.device.vkDevice(), this.submitSemaphore, counterBuf);
             long postVal = (postRes == VK10.VK_SUCCESS) ? counterBuf.get(0) : -1L;
             McmtfgMod.LOGGER.error(
-                "MC-MTFG: Mali timeline timed out after {}ms | counter={} (res={}) | target={} | current={}",
-                maxBudgetNs / 1_000_000L, postVal, postRes, targetIndex, this.currentSubmitIndex
+                "MC-MTFG: Mali timeline timed out after {}ms | counter={} (res={}) | origTarget={} | waitTarget={} | current={}",
+                maxBudgetNs / 1_000_000L, postVal, postRes, targetIndex, waitTarget, this.currentSubmitIndex
             );
             cir.setReturnValue(postRes == VK10.VK_SUCCESS && postVal >= targetIndex);
         } catch (Throwable t) {
