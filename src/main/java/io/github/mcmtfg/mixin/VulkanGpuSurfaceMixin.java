@@ -97,10 +97,10 @@ public abstract class VulkanGpuSurfaceMixin {
         method = "present",
         at = @At(
             value = "INVOKE",
-            target = "Lcom/mojang/renderpearl/backend/vulkan/VulkanUtils;crashIfFailure(ILjava/lang/String;)V"
+            target = "Lcom/mojang/renderpearl/backend/vulkan/VulkanUtils;crashIfFailure(Lcom/mojang/renderpearl/backend/vulkan/VulkanDevice;ILjava/lang/String;)V"
         )
     )
-    private void mcmtfg$handlePresentResult(int result, String message) {
+    private void mcmtfg$handlePresentResult(VulkanDevice dev, int result, String message) {
         if (result == KHRSurface.VK_ERROR_SURFACE_LOST_KHR
             || result == KHRSwapchain.VK_ERROR_OUT_OF_DATE_KHR) {
             if (!mcmtfg$loggedSurfaceLost) {
@@ -112,6 +112,6 @@ public abstract class VulkanGpuSurfaceMixin {
             }
             return;
         }
-        VulkanUtils.crashIfFailure(result, message);
+        VulkanUtils.crashIfFailure(dev, result, message);
     }
 }
