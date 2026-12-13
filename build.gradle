@@ -118,14 +118,14 @@ tasks.register('inspectMc264M2C') {
             proc.waitForProcessOutput(out, err)
             return [out.toString().trim(), err.toString().trim()]
         }
-        println "=== JAVAP: net.minecraft.client.gui.Hud ==="
-        println runJavap(['javap', '-p', '-cp', cp, 'net.minecraft.client.gui.Hud'])[0]
+        println '=== JAVAP: VulkanUtils ==='
+        println runJavap(['javap', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanUtils'])[0]
 
-        println '=== BYTECODE: VulkanQueue$Submission ==='
-        println runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanQueue$Submission'])[0]
+        println '=== JAVAP: VulkanGpuSurface ==='
+        println runJavap(['javap', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface'])[0]
 
-        println "=== BYTECODE: VulkanDevice (first 260 lines) ==="
-        def devLines = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanDevice'])[0].readLines()
-        println devLines.take(260).join('\n')
+        println '=== BYTECODE: VulkanGpuSurface (full) ==='
+        def surfLines = runJavap(['javap', '-c', '-p', '-cp', cp, 'com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface'])[0].readLines()
+        println surfLines.take(450).join('\n')
     }
 }

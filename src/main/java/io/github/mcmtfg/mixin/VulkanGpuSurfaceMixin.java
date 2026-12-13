@@ -9,15 +9,19 @@ import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
+import com.mojang.renderpearl.backend.vulkan.VulkanUtils;
 import io.github.mcmtfg.McmtfgMod;
 import io.github.mcmtfg.gpu.McmtfgFramePipeline;
 import io.github.mcmtfg.gpu.VulkanProfileCaps;
+import org.lwjgl.vulkan.KHRSurface;
+import org.lwjgl.vulkan.KHRSwapchain;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -33,6 +37,7 @@ public abstract class VulkanGpuSurfaceMixin {
     @Shadow private int swapchainHeight;
 
     @Unique private boolean mcmtfg$loggedPresentModes = false;
+    @Unique private boolean mcmtfg$loggedSurfaceLost = false;
 
     @Inject(method = "supportedPresentModes", at = @At("RETURN"), cancellable = true)
     private void mcmtfg$filterMailboxOnMali(CallbackInfoReturnable<Collection<GpuSurface.PresentMode>> cir) {
@@ -86,5 +91,27 @@ public abstract class VulkanGpuSurfaceMixin {
                 );
             }
         }
+    }
+
+    @Redirect(
+        method = "present",
+        at = @At(
+            value = "INVOKE",
+            target = "Lcom/mojang/renderpearl/backend/vulkan/VulkanUtils;crashIfFailure(ILjava/lang/String;)V"
+        )
+    )
+    private void mcmtfg$handlePresentResult(int result, String message) {
+        if (result == KHRSurface.VK_ERROR_SURFACE_LOST_KHR
+            || result == KHRSwapchain.VK_ERROR_OUT_OF_DATE_KHR) {
+            if (!mcmtfg$loggedSurfaceLost) {
+                mcmtfg$loggedSurfaceLost = true;
+                McmtfgMod.LOGGER.warn(
+                    "MC-MTFG: Absorbed Vulkan present surface/swapchain loss (res={})",
+                    result
+                );
+            }
+            return;
+        }
+        VulkanUtils.crashIfFailure(result, message);
     }
 }
